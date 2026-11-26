@@ -7,7 +7,7 @@ import { MapPin, MessageCircle, Navigation, Phone } from 'lucide-react'
 import { buscarContato, contatoGuardado, linkMapa, ROTULO_FALTA } from '../lib/questContato'
 import { SituacaoPedido } from '../components/contato/BlocoContato'
 
-const ORIGEM = { omie: 'Omie', crm: 'CRM', quest: 'quest', contato: 'contato', suporte: 'suporte' }
+const ORIGEM = { omie: 'Omie', crm: 'CRM', quest: 'missão', contato: 'contato', suporte: 'suporte' }
 
 // fila simples: até 4 buscas ao mesmo tempo
 let ativos = 0

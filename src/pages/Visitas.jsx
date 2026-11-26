@@ -27,6 +27,11 @@ import { ESTADOS_MAQUINA, ESTADO_LABELS, FREQUENCIAS_USO, getMarcasPorTipo, marc
 import { getMarcasDropdown } from '../lib/catalogoSupabase'
 import { Map as MapIcon, MapPin, TriangleAlert, User, Wrench } from 'lucide-react'
 import { LOCAIS_FORA, localValido, semParceiros, soParceiros } from '../lib/localVisita'
+import { carregarMinhasQuests, idsNaFila } from '../lib/questsLocal'
+import { questsDaVisita } from '../lib/quests'
+import { analisarResumo, tirarSemRetornoVazio } from '../lib/analiseResumo'
+import AnaliseResumo from '../components/visita/AnaliseResumo'
+import { supabase } from '../lib/sync'
 
 const EMPTY_FORM = {
   propriedade_id: '',
@@ -88,6 +93,24 @@ export default function Visitas() {
   const [editTarget, setEditTarget] = useState(null)
   const [nivelNovo, setNivelNovo] = useState(null) // tela cheia de subida de nível
   const [missoes, setMissoes] = useState([]) // missões relâmpago (supervisor)
+  // Quests abertas do vendedor: a visita no cliente/trator da quest abre o formulário dela já preenchido
+  const [minhasQuests, setMinhasQuests] = useState({ quests: [], fila: [] })
+  const [questsDaUltima, setQuestsDaUltima] = useState(null) // { lista, visita } depois de registrar
+  // "O que encontrei no seu resumo": sugestões dispensadas nesta visita + nomes dos colegas (não sugerir cadastrar o Douglas)
+  const [ignoradas, setIgnoradas] = useState(() => new Set())
+  const [colegas, setColegas] = useState(() => { try { return JSON.parse(localStorage.getItem('nt-colegas') || '[]') } catch { return [] } })
+  useEffect(() => {
+    if (!navigator.onLine) return
+    supabase.from('vendedores').select('nome').then(({ data }) => {
+      const nomes = (data || []).map((v) => v.nome).filter(Boolean)
+      if (!nomes.length) return
+      setColegas(nomes)
+      try { localStorage.setItem('nt-colegas', JSON.stringify(nomes)) } catch { /* sem espaço */ }
+    }).catch(() => {})
+  }, [])
+  useEffect(() => {
+    Promise.all([carregarMinhasQuests(), idsNaFila()]).then(([d, fila]) => setMinhasQuests({ quests: d.quests || [], fila })).catch(() => {})
+  }, [])
   useEffect(() => { carregarMissoes().then(setMissoes).catch(() => {}) }, [])
   const [editForm, setEditForm] = useState(null)
   const [veiculosDisp, setVeiculosDisp] = useState([])
@@ -346,6 +369,8 @@ export default function Visitas() {
       const notaSalva = notaForm.nota
       const xpSalvo = xpForm
       const xpAntes = await carregarPerfil().then((p) => p.xp).catch(() => null)
+      const questsAbertas = questsDestaVisita
+      const visitaParaQuest = { resumo: form.resumo, proximos_passos: form.proximos_passos, data_visita: form.data_visita || new Date().toISOString() }
       await salvarVisita(form)
       // Se a visita está ligada a um negócio em andamento, atualiza o estado
       // do negócio (temperatura obrigatória; novo prazo/valor se informados).
@@ -365,6 +390,7 @@ export default function Visitas() {
         }
       }
       fluxoFim('visita', 'concluido')
+      if (questsAbertas.length) setQuestsDaUltima({ lista: questsAbertas, visita: visitaParaQuest })
       setSucesso(true)
       setShowForm(false)
       resetFormVisita()
@@ -409,6 +435,14 @@ export default function Visitas() {
   const donoNome = clienteSelecionado
     ? (clientes.find((c) => String(c.id) === String(clienteSelecionado))?.nome || '')
     : ''
+  const questsDestaVisita = propSelecionada && !(foraDaProp && form.sem_cliente)
+    ? questsDaVisita(minhasQuests.quests, {
+      propriedadeId: Number(propSelecionada.id) > 0 ? Number(propSelecionada.id) : null,
+      nomes: [propSelecionada.nome, propSelecionada.razao_social, propSelecionada.nome_fantasia, donoNome],
+      cidade: propSelecionada.cidade,
+      chassis: maquinasDisp.filter((m) => form.maquina_ids.includes(m.id)).map((m) => m.chassis || m.chassi || m.numero_serie).filter(Boolean),
+    }, minhasQuests.fila)
+    : []
 
   // Nota de completude ao vivo (a mesma régua que o supervisor vê no card)
   const notaForm = notaVisita({
@@ -444,6 +478,7 @@ export default function Visitas() {
   function semRetorno() {
     const motivo = window.prompt('Por que não haverá retorno com este cliente?', '')
     if (!motivo || !motivo.trim()) return
+    if ((motivo.match(/[a-zA-ZÀ-ú]/g) || []).length < 3) { alert('Escreva o motivo (ex.: "cliente vendeu a propriedade").'); return }
     setForm((f) => ({
       ...f,
       data_proximo_contato: '',
@@ -456,6 +491,48 @@ export default function Visitas() {
     ? negocios.filter((n) => String(n.propriedade_id) === String(form.propriedade_id) && isAberto(n.status))
     : []
   const negocioAbertoVinculado = negocioVinculado && isAberto(negocioVinculado.status)
+
+  // O que o resumo cita e ainda não foi registrado (contato, cultura, interesse, retorno)
+  const sugestoesResumo = useMemo(() => {
+    if (!propSelecionada || (foraDaProp && form.sem_cliente)) return []
+    let eu = ''
+    try { eu = JSON.parse(localStorage.getItem('vendedor') || '{}').nome || '' } catch { /* sem vendedor */ }
+    return analisarResumo({
+      resumo: form.resumo, proximosPassos: form.proximos_passos, dataRetorno: form.data_proximo_contato, dataVisita: form.data_visita || new Date().toISOString(),
+      pessoasDaProp: pessoasDisp, pessoasMarcadas: form.pessoa_ids, culturasDaProp: propSelecionada.culturas || [],
+      familiasComNegocio: [...negociosAbertosProp, negocioVinculado].filter(Boolean).map((n) => n.maquina_familia).filter(Boolean),
+      colegas: [...colegas, eu],
+    }).filter((x) => !ignoradas.has(x.chave))
+  }, [propSelecionada, foraDaProp, form.sem_cliente, form.resumo, form.proximos_passos, form.data_proximo_contato, form.data_visita, form.pessoa_ids, pessoasDisp, negociosAbertosProp, negocioVinculado, colegas, ignoradas])
+
+  const ignorarSugestao = (chave) => setIgnoradas((s) => new Set([...s, chave]))
+  async function aplicarSugestao(s) {
+    ignorarSugestao(s.chave)
+    if (s.tipo === 'pessoa_marcar') {
+      setForm((f) => ({ ...f, pessoa_ids: f.pessoa_ids.includes(s.pessoaId) ? f.pessoa_ids : [...f.pessoa_ids, s.pessoaId] }))
+    } else if (s.tipo === 'pessoa_nova') {
+      setNovaPessoa({ nome: s.nome || '', cargo: s.cargo || '', telefone: '' })
+      setPessoaParecida(null)
+      setShowNovaPessoa(true)
+      setTimeout(() => document.getElementById('visita-nova-pessoa')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50)
+    } else if (s.tipo === 'cultura' && propSelecionada) {
+      const prop = await getRecord('propriedades', propSelecionada.id)
+      if (!prop) return
+      const culturas = [...new Set([...(prop.culturas || []), s.cultura])]
+      await saveRecord('propriedades', { ...prop, culturas })
+      await registrarLog('alterar', 'propriedades', prop.id, `Cultura pelo resumo da visita: ${s.cultura}`)
+      setPropriedadesAll((ps) => ps.map((p) => (p.id === prop.id ? { ...p, culturas } : p)))
+    } else if (s.tipo === 'negocio') {
+      setNovoNegocio((n) => ({ ...n, status: 'prospeccao', maquina_familia: s.familia, maquina_marca: '', maquina_modelo: '', notas: n.notas || 'Interesse citado no resumo da visita' }))
+      fluxoInicio('negocio_novo')
+      setShowNegocio(true)
+      setShowNovoNegocio(true)
+    } else if (s.tipo === 'retorno') {
+      setForm((f) => ({ ...f, data_proximo_contato: s.data, proximos_passos: tirarSemRetornoVazio(f.proximos_passos) }))
+    } else if (s.tipo === 'passo') {
+      setForm((f) => ({ ...f, proximos_passos: [f.proximos_passos?.trim(), s.texto].filter(Boolean).join('\n') }))
+    }
+  }
   // O que ainda impede registrar — mostrado embaixo do botão (antes ele só ficava cinza, sem dizer o porquê).
   const faltasParaRegistrar = [
     !form.tipo && 'o tipo da visita',
@@ -588,6 +665,8 @@ export default function Visitas() {
   }
 
   function handleNovaVisita() {
+    setQuestsDaUltima(null)
+    setIgnoradas(new Set())
     resetFormVisita()
     setForm((f) => ({ ...f, data_visita: getLocalDatetime() }))
     setShowForm(true)
@@ -715,6 +794,25 @@ export default function Visitas() {
         </div>
       )}
 
+      {questsDaUltima && (
+        <div className="bg-amber-50 border-2 border-amber-300 rounded-xl p-3 mb-4 space-y-2">
+          <p className="text-sm font-extrabold text-amber-900">🏆 Esta visita é de {questsDaUltima.lista.length > 1 ? `${questsDaUltima.lista.length} missões` : 'uma missão'}!</p>
+          <p className="text-xs text-amber-800">A missão só conta quando você completa o formulário dela. O que você escreveu na visita já vai preenchido; faltam o horímetro, as fotos e as perguntas.</p>
+          {questsDaUltima.lista.map(({ quest, certa, motivo }) => (
+            <button key={quest.id} type="button"
+              onClick={() => navigate(`/quests/${quest.id}`, { state: { daVisita: questsDaUltima.visita } })}
+              className="w-full text-left bg-white rounded-lg border border-amber-200 px-3 py-2 flex items-center gap-2 min-h-[44px]">
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-bold leading-tight">{quest.titulo}</span>
+                <span className="block text-xs text-slate-500">{certa ? motivo : `Parece ser: ${motivo}`} · +{quest.xp} XP</span>
+              </span>
+              <span className="text-sm font-bold text-amber-700 shrink-0">Completar →</span>
+            </button>
+          ))}
+          <button type="button" onClick={() => setQuestsDaUltima(null)} className="text-xs text-slate-500 underline">Fazer depois (fica em Menu → Missões)</button>
+        </div>
+      )}
+
       {undoVisita && (
         <div className="bg-slate-800 text-white p-3 rounded-lg mb-4 text-sm flex items-center justify-between animate-fade-in">
           <span>Visita excluída.</span>
@@ -827,6 +925,13 @@ export default function Visitas() {
             <div className="space-y-2">
               {/* na visita presencial: trator nosso deste cliente — onde está? */}
               {tipoPresencial && !foraDaProp && <TratoresDaPropriedade propriedade={propSelecionada} nomeDono={donoNome} gpsVisita={gpsData} />}
+              {questsDestaVisita.length > 0 && (
+                <div className="text-xs bg-amber-50 text-amber-900 border border-amber-300 rounded-lg px-3 py-2">
+                  <p className="font-bold">🏆 {questsDestaVisita.length > 1 ? `${questsDestaVisita.length} missões abertas` : 'Missão aberta'} neste cliente{questsDestaVisita.some((x) => !x.certa) ? ' (confira se é o mesmo)' : ''}:</p>
+                  {questsDestaVisita.slice(0, 4).map(({ quest }) => <p key={quest.id} className="truncate">• {quest.titulo}</p>)}
+                  <p className="mt-1">Ao registrar a visita, o formulário da missão abre já preenchido. Tire as fotos e anote o horímetro aqui mesmo.</p>
+                </div>
+              )}
               {faltouAntes && (
                 <p className="text-xs bg-amber-50 text-amber-800 border border-amber-200 rounded-lg px-3 py-2">
                   Da última vez ({new Date(faltouAntes.visita.data_visita).toLocaleDateString('pt-BR')}) faltou: <b>{faltouAntes.faltam.join(', ')}</b>. Repare nisso hoje.
@@ -1248,7 +1353,7 @@ export default function Visitas() {
 
               {/* Mini formulário nova pessoa */}
               {showNovaPessoa && (
-                <div className="bg-slate-50 rounded-lg p-3 mb-2 space-y-2 animate-slide-up">
+                <div id="visita-nova-pessoa" className="bg-slate-50 rounded-lg p-3 mb-2 space-y-2 animate-slide-up">
                   <input
                     value={novaPessoa.nome}
                     onChange={(e) => { setNovaPessoa({ ...novaPessoa, nome: e.target.value }); setPessoaParecida(null) }}
@@ -1541,6 +1646,7 @@ export default function Visitas() {
               placeholder="Digite ou toque no microfone para gravar"
               rows={3}
             />
+            <AnaliseResumo sugestoes={sugestoesResumo} onAcao={aplicarSugestao} onIgnorar={ignorarSugestao} />
           </div>
 
           {/* Próximos passos - texto ou áudio */}

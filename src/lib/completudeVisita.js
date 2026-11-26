@@ -43,7 +43,10 @@ export const indicaInteresse = (texto) => INTERESSE.test(norm(texto))
 
 export const semRetornoJustificado = (proximosPassos) => {
   const t = String(proximosPassos || '').trim()
-  return t.toLowerCase().startsWith(PREFIXO_SEM_RETORNO.toLowerCase()) && t.length > PREFIXO_SEM_RETORNO.length + 3
+  if (!t.toLowerCase().startsWith(PREFIXO_SEM_RETORNO.toLowerCase())) return false
+  // o motivo (1ª linha) precisa ter palavra: "Sem retorno: ," não vale
+  const motivo = t.split(/\r?\n/)[0].slice(PREFIXO_SEM_RETORNO.length)
+  return (motivo.match(/[a-zA-ZÀ-ú]/g) || []).length >= 3
 }
 
 export const ITENS_NOTA = [

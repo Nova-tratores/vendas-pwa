@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react'
 import { ChevronDown, LifeBuoy, MapPin, MessageCircle, Navigation, Phone } from 'lucide-react'
 import { buscarContato, contatoGuardado, linkMapa, pedidoFeitoEm, pedirAoSuporte, ROTULO_FALTA } from '../../lib/questContato'
 
-const ORIGEM = { omie: 'cadastro Omie', crm: 'CRM', quest: 'da quest', contato: 'contato', suporte: 'informado pelo suporte' }
+const ORIGEM = { omie: 'cadastro Omie', crm: 'CRM', quest: 'da missão', contato: 'contato', suporte: 'informado pelo suporte' }
 const dataCurta = (iso) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 const btn = 'inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-semibold'
 

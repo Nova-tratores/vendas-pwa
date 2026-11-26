@@ -20,7 +20,7 @@ export default function QuestsInicio() {
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
-        <p className="text-sm font-bold text-slate-700">Quests para fazer ({lista.length})</p>
+        <p className="text-sm font-bold text-slate-700">Missões para fazer ({lista.length})</p>
         {lista.length > 3 && <button type="button" onClick={() => navigate('/quests')} className="text-xs text-blue-700">ver todas</button>}
       </div>
       {lista.slice(0, 3).map((q) => <CartaoQuest key={q.id} q={q} onClick={() => navigate(`/quests/${q.id}`)} />)}

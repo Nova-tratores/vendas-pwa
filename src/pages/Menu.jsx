@@ -23,7 +23,7 @@ const MODULOS = [
       { to: '/rota', rotulo: 'Minha rota', icone: Compass },
       { to: '/agenda', rotulo: 'Agenda', icone: Calendar },
       { to: '/visitas', rotulo: 'Visitas', icone: MapPin },
-      { to: '/quests', rotulo: 'Quests', icone: Trophy },
+      { to: '/quests', rotulo: 'Missões', icone: Trophy },
       { to: '/notificacoes', rotulo: 'Notificações', icone: Bell },
     ],
   },
