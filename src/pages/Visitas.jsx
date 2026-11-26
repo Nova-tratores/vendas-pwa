@@ -34,6 +34,7 @@ import { visitaParaOrientar, pedirDicas, MIN_RESUMO_DICA } from '../lib/orientar
 import DicasVisita from '../components/visita/DicasVisita'
 import { carrosDoVendedor } from '../lib/placas'
 import { listarMeusCarros } from '../lib/checklistVeiculo'
+import { digitos, docValido, ehDoApp, formatarDoc, mascaraDoc } from '../lib/vinculoOmie'
 import AnaliseResumo from '../components/visita/AnaliseResumo'
 import { supabase } from '../lib/sync'
 
@@ -86,7 +87,7 @@ export default function Visitas() {
   const [showNovaMaquina, setShowNovaMaquina] = useState(false)
   const [novaMaquina, setNovaMaquina] = useState({ tipo: 'Trator Novo', marca: '', modelo: '', tamanho: '', estado: 'bom', frequencia_uso: '' })
   const [showNovoCliente, setShowNovoCliente] = useState(false)
-  const [novoCliente, setNovoCliente] = useState({ nome_cliente: '', nome_propriedade: '', cidade: '', telefone: '', cultura_principal: '', cultura_secundaria: '' })
+  const [novoCliente, setNovoCliente] = useState({ nome_cliente: '', nome_propriedade: '', cidade: '', telefone: '', documento: '', cultura_principal: '', cultura_secundaria: '' })
   const [showOutraProp, setShowOutraProp] = useState(false)
   const [novaProp, setNovaProp] = useState({ nome: '', cidade: '', cultura_principal: '', cultura_secundaria: '' })
   const [showNegocio, setShowNegocio] = useState(false)
@@ -685,10 +686,29 @@ export default function Visitas() {
     })
   }, [showNovoCliente, novoCliente.nome_cliente, novoCliente.cidade, gpsData, propriedadesAll, clientes])
 
+  // CPF/CNPJ do cliente novo: se já é de quem compra (cadastro do Omie), usa aquele.
+  const docNovo = digitos(novoCliente.documento)
+  const docInvalido = docNovo.length >= 11 && !docValido(docNovo)
+  const [docOnline, setDocOnline] = useState(null)
+  const docLocal = useMemo(() => (docValido(docNovo)
+    ? propriedadesAll.filter((p) => !ehDoApp(p) && digitos(p.cnpj_cpf) === docNovo).slice(0, 3)
+    : []), [docNovo, propriedadesAll])
+  useEffect(() => {
+    setDocOnline(null)
+    if (!docValido(docNovo) || docLocal.length || (typeof navigator !== 'undefined' && navigator.onLine === false)) return
+    let vivo = true
+    import('../lib/sync').then(({ supabase }) => supabase.from('portal_nt_clientes_PRINCIPAL')
+      .select('id, id_omie, nome_fantasia, razao_social, cidade, cnpj_cpf').eq('cnpj_cpf', formatarDoc(docNovo)).limit(3))
+      .then(({ data }) => { if (vivo) setDocOnline((data || []).filter((p) => !ehDoApp(p))) })
+      .catch(() => { /* sem rede */ })
+    return () => { vivo = false }
+  }, [docNovo, docLocal.length])
+  const jaClientePorDoc = docLocal.length ? docLocal : (docOnline || [])
+
   // Seleciona uma propriedade sugerida e fecha o mini-form de novo cliente.
   function usarSugestao(p) {
     setShowNovoCliente(false)
-    setNovoCliente({ nome_cliente: '', nome_propriedade: '', cidade: '', telefone: '', cultura_principal: '', cultura_secundaria: '' })
+    setNovoCliente({ nome_cliente: '', nome_propriedade: '', cidade: '', telefone: '', documento: '', cultura_principal: '', cultura_secundaria: '' })
     selecionarPropriedade(p)
   }
 
@@ -1201,6 +1221,27 @@ export default function Visitas() {
                   className="w-full border border-blue-200 rounded-lg px-3 py-2 text-sm"
                 />
                 <input
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="CPF ou CNPJ (opcional — liga a quem já compra)"
+                  value={novoCliente.documento}
+                  onChange={(e) => setNovoCliente({ ...novoCliente, documento: mascaraDoc(e.target.value) })}
+                  className={`w-full border rounded-lg px-3 py-2 text-sm ${docInvalido ? 'border-red-400' : 'border-blue-200'}`}
+                />
+                {docInvalido && <p className="text-xs text-red-600">CPF/CNPJ com número errado. Confira os dígitos.</p>}
+                {jaClientePorDoc.length > 0 && (
+                  <div className="bg-emerald-50 border border-emerald-300 rounded-lg p-2.5 space-y-1.5">
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-800">Este CPF/CNPJ já é cliente da Nova</p>
+                    {jaClientePorDoc.map((p) => (
+                      <button key={p.id} type="button" onClick={() => usarSugestao(p)}
+                        className="w-full text-left bg-white border border-emerald-200 rounded-lg px-3 py-2 min-h-[44px] active:bg-emerald-100">
+                        <p className="text-sm font-medium text-slate-700 truncate">{p.nome_fantasia || p.razao_social || p.nome}</p>
+                        <p className="text-xs text-slate-500 truncate">{[p.razao_social, p.cidade].filter(Boolean).join(' · ')} — toque para usar este cadastro</p>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <input
                   type="tel"
                   inputMode="tel"
                   placeholder="Telefone (opcional)"
@@ -1255,6 +1296,11 @@ export default function Visitas() {
                     alert('Informe a cidade da propriedade')
                     return
                   }
+                  if (docInvalido) {
+                    alert('O CPF/CNPJ está com número errado. Corrija ou apague o campo.')
+                    return
+                  }
+                  if (jaClientePorDoc.length && !window.confirm(`Este CPF/CNPJ já é cliente: "${jaClientePorDoc[0].nome_fantasia || jaClientePorDoc[0].razao_social}". O certo é tocar nele para usar o cadastro. Criar MESMO ASSIM um cliente novo?`)) return
                   // Trava anti-duplicado: nome (quase) igual a cadastro existente
                   // só passa com confirmação explícita do vendedor.
                   const nomeNovo = normalizar(novoCliente.nome_cliente)
@@ -1281,6 +1327,7 @@ export default function Visitas() {
                     nome_fantasia: novoCliente.nome_propriedade,
                     cidade: novoCliente.cidade,
                     telefone: novoCliente.telefone || null,
+                    cnpj_cpf: docValido(docNovo) ? formatarDoc(docNovo) : null,
                     culturas: culturas.length ? culturas : null,
                     created_at: now,
                   })
@@ -1292,7 +1339,7 @@ export default function Visitas() {
                   setMaquinasDisp([])
                   setBuscaProp('')
                   setShowNovoCliente(false)
-                  setNovoCliente({ nome_cliente: '', nome_propriedade: '', cidade: '', telefone: '', cultura_principal: '', cultura_secundaria: '' })
+                  setNovoCliente({ nome_cliente: '', nome_propriedade: '', cidade: '', telefone: '', documento: '', cultura_principal: '', cultura_secundaria: '' })
                 }}
                 className="w-full bg-blue-700 text-white py-2 rounded-lg text-sm font-medium"
               >

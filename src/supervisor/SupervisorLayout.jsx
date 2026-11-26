@@ -15,6 +15,7 @@ const MENUS = [
   { label: 'Equipe', items: [
     { to: '/supervisor/vendedores', label: 'Vendedores' },
     { to: '/supervisor/clientes', label: 'Clientes' },
+    { to: '/supervisor/vinculo-omie', label: 'Ligar ao Omie' },
     { to: '/supervisor/cidades', label: 'Cidades' },
   ] },
   { label: 'Catálogo', items: [
