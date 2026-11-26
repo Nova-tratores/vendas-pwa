@@ -32,6 +32,8 @@ import { questsDaVisita } from '../lib/quests'
 import { analisarResumo, tirarSemRetornoVazio } from '../lib/analiseResumo'
 import { visitaParaOrientar, pedirDicas, MIN_RESUMO_DICA } from '../lib/orientarVisita'
 import DicasVisita from '../components/visita/DicasVisita'
+import { carrosDoVendedor } from '../lib/placas'
+import { listarMeusCarros } from '../lib/checklistVeiculo'
 import AnaliseResumo from '../components/visita/AnaliseResumo'
 import { supabase } from '../lib/sync'
 
@@ -118,6 +120,7 @@ export default function Visitas() {
   useEffect(() => { carregarMissoes().then(setMissoes).catch(() => {}) }, [])
   const [editForm, setEditForm] = useState(null)
   const [veiculosDisp, setVeiculosDisp] = useState([])
+  const [placasDaFrota, setPlacasDaFrota] = useState([]) // carros vinculados ao vendedor na Frota do portal
 
   const [form, setForm] = useState({ ...EMPTY_FORM })
   const [dadosProntos, setDadosProntos] = useState(false) // carregar() terminou (para saber se a propriedade não existe)
@@ -225,6 +228,7 @@ export default function Visitas() {
       const { data } = await supabase.from('SupaPlacas').select('IdPlaca, NumPlaca').order('NumPlaca')
       if (data) setVeiculosDisp(data)
     } catch { /* offline */ }
+    listarMeusCarros().then((r) => setPlacasDaFrota((r?.carros || []).map((c) => c.placa))).catch(() => { /* sem portal */ })
   }
 
   // Check-in é centrado na PROPRIEDADE (cliente do ERP). O vendedor busca a
@@ -447,6 +451,22 @@ export default function Visitas() {
       chassis: maquinasDisp.filter((m) => form.maquina_ids.includes(m.id)).map((m) => m.chassis || m.chassi || m.numero_serie).filter(Boolean),
     }, minhasQuests.fila)
     : []
+
+  // Carro: os que o vendedor mais usa (visitas dos últimos 60 dias) e o da Frota vêm primeiro;
+  // numa visita nova o mais usado já vem marcado (dá para trocar).
+  const carros = useMemo(() => {
+    let eu = null
+    try { eu = JSON.parse(localStorage.getItem('vendedor') || '{}').id ?? null } catch { /* sem vendedor */ }
+    const minhas = visitas.filter((v) => v.veiculo && (eu == null || v.vendedor_id == null || String(v.vendedor_id) === String(eu)))
+    return carrosDoVendedor(veiculosDisp, minhas, placasDaFrota)
+  }, [visitas, veiculosDisp, placasDaFrota])
+  const veiculoAuto = useRef(false)
+  useEffect(() => {
+    if (!showForm) { veiculoAuto.current = false; return }
+    if (veiculoAuto.current || editTarget || form.veiculo || !carros.padrao) return
+    veiculoAuto.current = true
+    setForm((f) => (f.veiculo ? f : { ...f, veiculo: carros.padrao }))
+  }, [showForm, editTarget, form.veiculo, carros.padrao])
 
   // Nota de completude ao vivo (a mesma régua que o supervisor vê no card)
   const notaForm = notaVisita({
@@ -1473,10 +1493,20 @@ export default function Visitas() {
               className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
             >
               <option value="">Selecione o veículo (opcional)</option>
-              {veiculosDisp.map((v) => (
-                <option key={v.IdPlaca} value={v.NumPlaca}>{v.NumPlaca}</option>
-              ))}
+              {carros.meus.length > 0 && (
+                <optgroup label="Seus carros">
+                  {carros.meus.map((p) => <option key={p} value={p}>{p}</option>)}
+                </optgroup>
+              )}
+              <optgroup label={carros.meus.length ? 'Outros carros' : 'Carros da empresa'}>
+                {veiculosDisp.filter((v) => !carros.meus.includes(v.NumPlaca)).map((v) => (
+                  <option key={v.IdPlaca} value={v.NumPlaca}>{v.NumPlaca}</option>
+                ))}
+              </optgroup>
             </select>
+            {form.veiculo && form.veiculo === carros.padrao && !editTarget && (
+              <p className="text-[11px] text-emerald-700 mt-1">É o carro que você mais usa. Troque se hoje foi outro.</p>
+            )}
           </div>
 
           {/* Data/hora da visita */}
