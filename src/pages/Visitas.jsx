@@ -30,6 +30,7 @@ import { LOCAIS_FORA, localValido, semParceiros, soParceiros } from '../lib/loca
 import { carregarMinhasQuests, idsNaFila } from '../lib/questsLocal'
 import { questsDaVisita } from '../lib/quests'
 import { analisarResumo, tirarSemRetornoVazio } from '../lib/analiseResumo'
+import { contextoIA, lerComIA, sugestoesDaIA, MIN_RESUMO_IA } from '../lib/analiseIA'
 import AnaliseResumo from '../components/visita/AnaliseResumo'
 import { supabase } from '../lib/sync'
 
@@ -98,6 +99,8 @@ export default function Visitas() {
   const [questsDaUltima, setQuestsDaUltima] = useState(null) // { lista, visita } depois de registrar
   // "O que encontrei no seu resumo": sugestões dispensadas nesta visita + nomes dos colegas (não sugerir cadastrar o Douglas)
   const [ignoradas, setIgnoradas] = useState(() => new Set())
+  // leitura do resumo com IA (botão na caixa): { carregando, erro, resultado, lidoDe }
+  const [ia, setIa] = useState({ carregando: false, erro: '', resultado: null, lidoDe: '' })
   const [colegas, setColegas] = useState(() => { try { return JSON.parse(localStorage.getItem('nt-colegas') || '[]') } catch { return [] } })
   useEffect(() => {
     if (!navigator.onLine) return
@@ -497,13 +500,37 @@ export default function Visitas() {
     if (!propSelecionada || (foraDaProp && form.sem_cliente)) return []
     let eu = ''
     try { eu = JSON.parse(localStorage.getItem('vendedor') || '{}').nome || '' } catch { /* sem vendedor */ }
-    return analisarResumo({
+    const regras = analisarResumo({
       resumo: form.resumo, proximosPassos: form.proximos_passos, dataRetorno: form.data_proximo_contato, dataVisita: form.data_visita || new Date().toISOString(),
       pessoasDaProp: pessoasDisp, pessoasMarcadas: form.pessoa_ids, culturasDaProp: propSelecionada.culturas || [],
       familiasComNegocio: [...negociosAbertosProp, negocioVinculado].filter(Boolean).map((n) => n.maquina_familia).filter(Boolean),
       colegas: [...colegas, eu],
-    }).filter((x) => !ignoradas.has(x.chave))
-  }, [propSelecionada, foraDaProp, form.sem_cliente, form.resumo, form.proximos_passos, form.data_proximo_contato, form.data_visita, form.pessoa_ids, pessoasDisp, negociosAbertosProp, negocioVinculado, colegas, ignoradas])
+    })
+    const daIA = sugestoesDaIA(ia.resultado, { jaMostradas: regras, marcadas: form.pessoa_ids, pessoas: pessoasDisp, dataRetorno: form.data_proximo_contato })
+    return [...regras, ...daIA].filter((x) => !ignoradas.has(x.chave))
+  }, [propSelecionada, foraDaProp, form.sem_cliente, form.resumo, form.proximos_passos, form.data_proximo_contato, form.data_visita, form.pessoa_ids, pessoasDisp, negociosAbertosProp, negocioVinculado, colegas, ignoradas, ia.resultado])
+
+  const podeLerComIA = !!propSelecionada && !(foraDaProp && form.sem_cliente) && form.resumo.trim().length >= MIN_RESUMO_IA
+  async function lerResumoComIA() {
+    if (!podeLerComIA || ia.carregando) return
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) { setIa((x) => ({ ...x, erro: 'Sem internet agora. As sugestões acima continuam valendo.' })); return }
+    let eu = ''
+    try { eu = JSON.parse(localStorage.getItem('vendedor') || '{}').nome || '' } catch { /* sem vendedor */ }
+    const texto = form.resumo
+    setIa((x) => ({ ...x, carregando: true, erro: '' }))
+    try {
+      const resultado = await lerComIA(contextoIA({
+        resumo: texto, proximosPassos: form.proximos_passos, dataVisita: form.data_visita || new Date().toISOString(),
+        cliente: propSelecionada.nome || propSelecionada.nome_fantasia || donoNome, cidade: propSelecionada.cidade,
+        pessoas: pessoasDisp, culturas: propSelecionada.culturas || [],
+        familiasComNegocio: [...negociosAbertosProp, negocioVinculado].filter(Boolean).map((n) => n.maquina_familia).filter(Boolean),
+        colegas: [...colegas, eu],
+      }))
+      setIa({ carregando: false, erro: '', resultado, lidoDe: texto })
+    } catch (e) {
+      setIa((x) => ({ ...x, carregando: false, erro: e.message || 'Não consegui ler agora.' }))
+    }
+  }
 
   const ignorarSugestao = (chave) => setIgnoradas((s) => new Set([...s, chave]))
   async function aplicarSugestao(s) {
@@ -667,6 +694,7 @@ export default function Visitas() {
   function handleNovaVisita() {
     setQuestsDaUltima(null)
     setIgnoradas(new Set())
+    setIa({ carregando: false, erro: '', resultado: null, lidoDe: '' })
     resetFormVisita()
     setForm((f) => ({ ...f, data_visita: getLocalDatetime() }))
     setShowForm(true)
@@ -1646,7 +1674,8 @@ export default function Visitas() {
               placeholder="Digite ou toque no microfone para gravar"
               rows={3}
             />
-            <AnaliseResumo sugestoes={sugestoesResumo} onAcao={aplicarSugestao} onIgnorar={ignorarSugestao} />
+            <AnaliseResumo sugestoes={sugestoesResumo} onAcao={aplicarSugestao} onIgnorar={ignorarSugestao}
+              ia={podeLerComIA ? { carregando: ia.carregando, erro: ia.erro, lida: !!ia.resultado && ia.lidoDe === form.resumo, onLer: lerResumoComIA } : null} />
           </div>
 
           {/* Próximos passos - texto ou áudio */}

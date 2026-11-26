@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { CircleCheck } from 'lucide-react'
 import { construirAlertas, getMensagens, marcarLido } from '../lib/notificacoes'
 import Icone from '../components/Icone'
+import AvisosCelular from '../components/AvisosCelular'
 
 const URG_CLS = {
   alta: 'border-l-red-500',
@@ -34,6 +35,7 @@ export default function Notificacoes() {
     <div className="pb-4">
       <button onClick={() => navigate(-1)} className="text-blue-700 text-sm inline-block mb-2">← Voltar</button>
       <h2 className="text-xl font-bold mb-4">Notificações</h2>
+      <AvisosCelular />
 
       {loading ? (
         <p className="text-sm text-slate-500 text-center py-8">Carregando...</p>

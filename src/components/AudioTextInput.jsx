@@ -1,9 +1,16 @@
 import { useState, useRef, useEffect } from 'react'
 import { Mic } from 'lucide-react'
+import { juntarTrechos, textoDaSessao } from '../lib/falaTexto'
 
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition
 
 /**
+ * 26/11/2026: o "gago" continuava no Android (ex.: "most mostrei mostrei os mostrei os tra"):
+ * o Chrome manda a fala CRESCENDO como trechos separados. Agora lib/falaTexto.js junta
+ * os trechos entendendo isso, e a mesma junção cuida da emenda entre sessões — por isso
+ * a gravação volta a recomeçar sozinha quando o celular encerra por silêncio (até o
+ * vendedor apertar parar). Texto antigo abaixo, para a história.
+ *
  * Por que essa estrategia (continuous=true, sem restart automatico):
  *
  * O bug "gago" (texto duplicado) acontecia porque usavamos continuous=false
@@ -25,11 +32,16 @@ export default function AudioTextInput({ value, onChange, placeholder, rows = 3 
 
   const recognitionRef = useRef(null)
   const baseValueRef = useRef('')   // texto que ja estava antes de iniciar
+  const querGravarRef = useRef(false) // vendedor ainda nao apertou parar
+  const reinicios = useRef(0)
+  const valorRef = useRef(value || '')
+  valorRef.current = value || ''
 
   useEffect(() => {
     setSupportaAudio(!!SpeechRecognition)
     return () => {
       // Limpa sessao orfa se o componente desmontar durante gravacao
+      querGravarRef.current = false
       if (recognitionRef.current) {
         try { recognitionRef.current.stop() } catch { /* ignora */ }
         recognitionRef.current = null
@@ -37,11 +49,12 @@ export default function AudioTextInput({ value, onChange, placeholder, rows = 3 
     }
   }, [])
 
-  function iniciarGravacao() {
+  function iniciarGravacao(continuacao = false) {
     if (!SpeechRecognition) return
     if (recognitionRef.current) return  // ja gravando
+    if (!continuacao) { querGravarRef.current = true; reinicios.current = 0 }
 
-    baseValueRef.current = value || ''
+    baseValueRef.current = valorRef.current
 
     const rec = new SpeechRecognition()
     rec.lang = 'pt-BR'
@@ -50,26 +63,12 @@ export default function AudioTextInput({ value, onChange, placeholder, rows = 3 
     rec.maxAlternatives = 1
 
     rec.onresult = (event) => {
-      // event.results e cumulativo: reconstroi o texto inteiro da sessao.
-      // No Android Chrome o MESMO trecho final as vezes chega repetido (2x
-      // seguidos no array) -- e a causa do "gago"/palavras duplicadas. Por isso
-      // deduplicamos finais consecutivos identicos ao reconstruir.
-      const partes = []
-      let interim = ''
-      for (let i = 0; i < event.results.length; i++) {
-        const t = event.results[i][0].transcript.trim()
-        if (!t) continue
-        if (event.results[i].isFinal) {
-          if (partes[partes.length - 1] !== t) partes.push(t)
-        } else {
-          interim = t
-        }
-      }
-      // o interim as vezes repete o ultimo final -- evita "x x" no fim
-      if (interim && partes[partes.length - 1] !== interim) partes.push(interim)
+      // event.results e cumulativo: reconstroi o texto inteiro da sessao, juntando
+      // os trechos que crescem/repetem (lib/falaTexto.js). A emenda com o texto que
+      // ja estava passa pela mesma juncao (o Android as vezes repete o fim ao recomecar).
+      const sess = textoDaSessao(event.results)
       const base = baseValueRef.current.trim()
-      const sess = partes.join(' ').trim()
-      onChange(base && sess ? `${base} ${sess}` : (base || sess))
+      onChange(sess ? juntarTrechos([base, sess]) : base)
     }
 
     rec.onerror = (event) => {
@@ -77,9 +76,10 @@ export default function AudioTextInput({ value, onChange, placeholder, rows = 3 
       if (event.error !== 'no-speech' && event.error !== 'aborted') {
         console.warn('[Speech]', event.error)
       }
-      // Em qualquer erro, encerra o estado de gravacao
+      // Permissao negada / sem microfone: para de vez
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed' || event.error === 'audio-capture') querGravarRef.current = false
       recognitionRef.current = null
-      setGravando(false)
+      if (!querGravarRef.current) setGravando(false)
     }
 
     rec.onend = () => {
@@ -87,6 +87,13 @@ export default function AudioTextInput({ value, onChange, placeholder, rows = 3 
       // NAO reiniciamos automaticamente -- vendedor aperta de novo se quiser continuar.
       // Isso elimina a duplicacao causada por restart em loop.
       recognitionRef.current = null
+      // Celular encerrou sozinho (silencio): recomeca enquanto o vendedor nao apertar parar
+      if (querGravarRef.current && reinicios.current < 20) {
+        reinicios.current++
+        setTimeout(() => { if (querGravarRef.current) iniciarGravacao(true) }, 250)
+        return
+      }
+      querGravarRef.current = false
       setGravando(false)
     }
 
@@ -97,11 +104,14 @@ export default function AudioTextInput({ value, onChange, placeholder, rows = 3 
     } catch (e) {
       console.warn('[Speech] start error', e)
       recognitionRef.current = null
+      querGravarRef.current = false
       setGravando(false)
     }
   }
 
   function pararGravacao() {
+    querGravarRef.current = false
+    setGravando(false)
     if (recognitionRef.current) {
       try { recognitionRef.current.stop() } catch { /* ignora */ }
       // onend vai disparar e setar setGravando(false)
@@ -109,7 +119,7 @@ export default function AudioTextInput({ value, onChange, placeholder, rows = 3 
   }
 
   function toggleGravacao() {
-    if (recognitionRef.current) pararGravacao()
+    if (recognitionRef.current || querGravarRef.current) pararGravacao()
     else iniciarGravacao()
   }
 
@@ -126,13 +136,13 @@ export default function AudioTextInput({ value, onChange, placeholder, rows = 3 
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         rows={rows}
-        className="w-full border border-slate-300 rounded-lg px-3 py-2 pr-24 text-sm"
+        className="w-full border border-slate-300 rounded-lg px-3 py-2 pr-[6.5rem] text-sm"
       />
       {value && (
         <button
           type="button"
           onClick={limparCampo}
-          className="absolute right-12 top-2 w-9 h-9 rounded-full flex items-center justify-center bg-slate-100 text-slate-500 active:bg-slate-200"
+          className="absolute right-[3.25rem] top-2 w-10 h-10 rounded-full flex items-center justify-center bg-slate-100 text-slate-500 active:bg-slate-200"
           title="Limpar campo"
         >
           ✕
@@ -142,7 +152,7 @@ export default function AudioTextInput({ value, onChange, placeholder, rows = 3 
         <button
           type="button"
           onClick={toggleGravacao}
-          className={`absolute right-2 top-2 w-9 h-9 rounded-full flex items-center justify-center transition-colors ${
+          className={`absolute right-2 top-2 w-10 h-10 rounded-full flex items-center justify-center transition-colors ${
             gravando
               ? 'bg-red-500 text-white animate-pulse'
               : 'bg-slate-100 text-slate-500 active:bg-slate-200'

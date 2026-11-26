@@ -16,6 +16,8 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       workbox: {
+        // avisos no celular com o app fechado (public/push-sw.js)
+        importScripts: ['push-sw.js'],
         // Pré-cache: inclui as fotos .webp do catálogo (~1,9 MB) além do
         // padrão. Assim o catálogo curado abre offline com imagens.
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff,woff2}'],
