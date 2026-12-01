@@ -25,7 +25,8 @@ import VisitaCard, { TIPO_LABELS } from '../components/VisitaCard'
 import MarcaSelect from '../components/MarcaSelect'
 import { ESTADOS_MAQUINA, ESTADO_LABELS, FREQUENCIAS_USO, getMarcasPorTipo, marcasDoTipo } from '../lib/maquinaOpcoes'
 import { getMarcasDropdown } from '../lib/catalogoSupabase'
-import { Map as MapIcon, MapPin, TriangleAlert, User, Wrench } from 'lucide-react'
+import { Map as MapIcon, MapPin, Megaphone, TriangleAlert, User, Wrench } from 'lucide-react'
+import ListaTransmissao from '../components/ListaTransmissao'
 import { LOCAIS_FORA, localValido, semParceiros, soParceiros } from '../lib/localVisita'
 import { carregarMinhasQuests, idsNaFila } from '../lib/questsLocal'
 import { questsDaVisita } from '../lib/quests'
@@ -61,6 +62,7 @@ export default function Visitas() {
   const location = useLocation()
   const navigate = useNavigate()
   const [showForm, setShowForm] = useState(false)
+  const [showTransmissao, setShowTransmissao] = useState(false)
   // Monitor de uso: abrir o formulário (por qualquer caminho) inicia o fluxo 'visita'.
   useEffect(() => { if (showForm) fluxoInicio('visita') }, [showForm])
   const [visitas, setVisitas] = useState([])
@@ -841,6 +843,7 @@ export default function Visitas() {
     <PullToRefresh onRefresh={carregar}>
     <div>
       {nivelNovo && <SubiuNivel nivel={nivelNovo} onFechar={() => setNivelNovo(null)} />}
+      {showTransmissao && <ListaTransmissao visitas={visitasOrdenadas} onFechar={() => setShowTransmissao(false)} />}
       <div className="flex items-center justify-between mb-4 gap-2">
         <h2 className="text-xl font-bold">Visitas</h2>
         {!showForm && (
@@ -851,6 +854,15 @@ export default function Visitas() {
             >
               <MapIcon size={16} /> Mapa
             </Link>
+            <button
+              onClick={() => setShowTransmissao(true)}
+              disabled={!visitasOrdenadas.length}
+              className="bg-slate-100 text-slate-700 px-3 py-2 rounded-lg text-sm font-medium active:bg-slate-200 inline-flex items-center gap-1.5 disabled:opacity-40"
+            >
+              <Megaphone size={16} />
+              <span className="sm:hidden">Lista</span>
+              <span className="hidden sm:inline">Lista de transmissão</span>
+            </button>
             <button data-atalho="visitas:check-in" onClick={handleNovaVisita} className="bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
               + Check-in
             </button>
