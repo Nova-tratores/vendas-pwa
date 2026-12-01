@@ -15,6 +15,7 @@ const MENUS = [
   { label: 'Equipe', items: [
     { to: '/supervisor/vendedores', label: 'Vendedores' },
     { to: '/supervisor/clientes', label: 'Clientes' },
+    { to: '/supervisor/vinculo-omie', label: 'Ligar ao Omie' },
     { to: '/supervisor/cidades', label: 'Cidades' },
   ] },
   { label: 'Catálogo', items: [
@@ -27,7 +28,7 @@ const MENUS = [
     { to: '/supervisor/visitas', label: 'Visitas' },
     { to: '/supervisor/completude', label: 'Completude das visitas' },
     { to: '/supervisor/territorio', label: 'Território' },
-    { to: '/supervisor/quests', label: 'Quests' },
+    { to: '/supervisor/quests', label: 'Missões' },
     { to: '/supervisor/missoes', label: 'Missões relâmpago' },
     { to: '/supervisor/semana', label: 'Calendário' },
     { to: '/supervisor/propostas', label: 'Propostas' },

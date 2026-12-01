@@ -33,6 +33,7 @@ import ParadasCarro from './pages/ParadasCarro'
 import SupervisorTerritorio from './supervisor/SupervisorTerritorio'
 import SupervisorMissoes from './supervisor/SupervisorMissoes'
 import SupervisorQuests from './supervisor/SupervisorQuests'
+import SupervisorVinculoOmie from './supervisor/SupervisorVinculoOmie'
 import Quests from './pages/Quests'
 import ResumoSemana from './pages/ResumoSemana'
 import Perfil from './pages/Perfil'
@@ -214,6 +215,7 @@ export default function App() {
         <Route path="territorio" element={<SupervisorTerritorio />} />
         <Route path="missoes" element={<SupervisorMissoes />} />
         <Route path="quests" element={<SupervisorQuests />} />
+        <Route path="vinculo-omie" element={<SupervisorVinculoOmie />} />
         <Route path="semana" element={<SupervisorSemana />} />
         <Route path="propostas" element={<SupervisorPropostas />} />
         <Route path="pos-vendas" element={<SupervisorPosVendas />} />

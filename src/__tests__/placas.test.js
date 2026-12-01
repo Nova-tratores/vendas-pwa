@@ -19,3 +19,23 @@ describe('acharPlaca', () => {
     expect(acharPlaca(placas, 'ZZZ9Z99')).toBeNull()
   })
 })
+
+import { carrosDoVendedor } from '../lib/placas'
+describe('carrosDoVendedor', () => {
+  const placas = [{ IdPlaca: 1, NumPlaca: 'SAVEIRO-ABC1D23' }, { IdPlaca: 2, NumPlaca: 'STRADA-XYZ9K88' }, { IdPlaca: 3, NumPlaca: 'HILUX-QQQ1A11' }]
+  const hoje = new Date('2026-11-26T12:00:00Z')
+  it('o mais usado nos últimos 60 dias vem primeiro e já marcado; Frota entra depois', () => {
+    const r = carrosDoVendedor(placas, [
+      { veiculo: 'STRADA-XYZ9K88', data_visita: '2026-11-20T10:00:00Z' },
+      { veiculo: 'STRADA-XYZ9K88', data_visita: '2026-11-21T10:00:00Z' },
+      { veiculo: 'SAVEIRO-ABC1D23', data_visita: '2026-11-25T10:00:00Z' },
+      { veiculo: 'HILUX-QQQ1A11', data_visita: '2026-06-01T10:00:00Z' }, // antigo
+      { veiculo: '', data_visita: '2026-11-25T10:00:00Z' },
+    ], ['QQQ1A11'], hoje)
+    expect(r).toEqual({ meus: ['STRADA-XYZ9K88', 'SAVEIRO-ABC1D23', 'HILUX-QQQ1A11'], padrao: 'STRADA-XYZ9K88' })
+  })
+  it('sem histórico usa o da Frota; sem nada, vazio', () => {
+    expect(carrosDoVendedor(placas, [], ['ABC1D23'], hoje)).toEqual({ meus: ['SAVEIRO-ABC1D23'], padrao: 'SAVEIRO-ABC1D23' })
+    expect(carrosDoVendedor(placas, [], [], hoje)).toEqual({ meus: [], padrao: '' })
+  })
+})

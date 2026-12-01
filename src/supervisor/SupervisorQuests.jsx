@@ -40,7 +40,7 @@ export default function SupervisorQuests() {
     setCarregando(true)
     const { data, error } = await supabase.from('vendas_quests').select('*')
       .in('status', ['sugerida', 'aberta', 'concluida']).order('created_at', { ascending: false }).limit(500)
-    if (error) setErro(tabelaFaltando(error.message) ? 'Quests ainda não estão ativas: falta rodar supabase-quests.sql.' : error.message)
+    if (error) setErro(tabelaFaltando(error.message) ? 'Missões ainda não estão ativas: falta rodar supabase-quests.sql.' : error.message)
     else { setErro(''); setQuests(data || []) }
     setCarregando(false)
   }
@@ -69,9 +69,9 @@ export default function SupervisorQuests() {
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2 mb-1">
-        <h2 className="text-xl font-bold flex-1">Quests</h2>
+        <h2 className="text-xl font-bold flex-1">Missões</h2>
         <button type="button" onClick={gerarAgora} className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold">Gerar sugestões agora</button>
-        <button type="button" onClick={() => setNova(true)} className="px-3 py-2 rounded-lg bg-slate-900 text-white text-sm font-bold">+ Nova quest</button>
+        <button type="button" onClick={() => setNova(true)} className="px-3 py-2 rounded-lg bg-slate-900 text-white text-sm font-bold">+ Nova missão</button>
       </div>
       <p className="text-xs text-slate-500 mb-3">
         Tarefas com alvo para o vendedor trazer da visita (horímetro, fotos, relatos). As sugeridas chegam todo dia às 06:30 (até 10 por dia) e só vão ao vendedor depois que você aprova.
@@ -114,7 +114,7 @@ function ListaItens({ itens }) {
 async function avisarVendedor(q, vendedorId) {
   try {
     await enviarMensagem({
-      vendedorId, titulo: 'Nova quest', corpo: `${q.titulo} — +${q.xp} XP${q.prazo ? `, até ${fmtDia(q.prazo)}` : ''}.`,
+      vendedorId, titulo: 'Nova missão', corpo: `${q.titulo} — +${q.xp} XP${q.prazo ? `, até ${fmtDia(q.prazo)}` : ''}.`,
       autorNome: supervisorNome(), link: `/quests/${q.id}`,
     })
   } catch { /* o aviso é extra: a quest já aparece no Início do vendedor */ }
@@ -191,11 +191,11 @@ function CartaoAndamento({ q, nomeVend, onFeito }) {
     if (!motivo) return
     const { error } = await supabase.from('vendas_quests').update({ status: 'aberta', concluida_em: null, nota_supervisor: motivo, updated_at: new Date().toISOString() }).eq('id', q.id)
     if (error) { alert(error.message); return }
-    try { await enviarMensagem({ vendedorId: q.vendedor_id, titulo: 'Quest devolvida', corpo: `${q.titulo}: ${motivo}`, autorNome: supervisorNome(), link: `/quests/${q.id}` }) } catch { /* aviso extra */ }
+    try { await enviarMensagem({ vendedorId: q.vendedor_id, titulo: 'Missão devolvida', corpo: `${q.titulo}: ${motivo}`, autorNome: supervisorNome(), link: `/quests/${q.id}` }) } catch { /* aviso extra */ }
     onFeito()
   }
   async function cancelar() {
-    if (!confirm(`Cancelar a quest "${q.titulo}"? O vendedor deixa de ver.`)) return
+    if (!confirm(`Cancelar a missão "${q.titulo}"? O vendedor deixa de ver.`)) return
     const { error } = await supabase.from('vendas_quests').update({ status: 'cancelada', updated_at: new Date().toISOString() }).eq('id', q.id)
     if (error) alert(error.message); else onFeito()
   }
@@ -237,7 +237,7 @@ function CartaoAndamento({ q, nomeVend, onFeito }) {
           )}
           <div className="flex gap-2 pt-1">
             {q.status === 'concluida' && <button type="button" onClick={devolver} className="px-3 py-1.5 rounded-lg border border-amber-400 text-amber-800 text-xs font-semibold">Devolver para refazer</button>}
-            {q.status === 'aberta' && <button type="button" onClick={cancelar} className="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-600 text-xs">Cancelar quest</button>}
+            {q.status === 'aberta' && <button type="button" onClick={cancelar} className="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-600 text-xs">Cancelar missão</button>}
           </div>
         </div>
       )}
@@ -349,7 +349,7 @@ function NovaQuest({ vendedores, quests, onFechar, onCriada }) {
 
   async function criar() {
     if (modo === 'lote') return criarLote()
-    if (!titulo.trim()) { alert('Dê um título para a quest.'); return }
+    if (!titulo.trim()) { alert('Dê um título para a missão.'); return }
     if (!itens.length) { alert('Escolha pelo menos um item.'); return }
     if (!vend) { alert('Escolha o vendedor.'); return }
     setSalvando(true)
@@ -370,7 +370,7 @@ function NovaQuest({ vendedores, quests, onFechar, onCriada }) {
     if (!itens.length) { alert('Escolha pelo menos um item.'); return }
     if (!vend) { alert('Escolha o vendedor.'); return }
     const nomeV = vendedores.find((v) => String(v.id) === String(vend))?.nome || 'o vendedor'
-    if (!confirm(`Criar ${marcados.length} quest(s) para ${nomeV}, uma por trator?`)) return
+    if (!confirm(`Criar ${marcados.length} missão(ões) para ${nomeV}, uma por trator?`)) return
     setSalvando(true)
     const base = comum()
     const linhas = marcados.map((t) => ({ titulo: tituloQuestTrator(t), ...base, ...doTrator(t) }))
@@ -380,7 +380,7 @@ function NovaQuest({ vendedores, quests, onFechar, onCriada }) {
     const nomesCid = [...new Set(marcados.map((t) => t.cid.nome))]
     try {
       await enviarMensagem({
-        vendedorId: Number(vend), titulo: `${linhas.length} quests novas`,
+        vendedorId: Number(vend), titulo: `${linhas.length} missões novas`,
         corpo: `Visitar tratores vendidos em ${nomesCid.join(', ')} — +${base.xp} XP cada${base.prazo ? `, até ${fmtDia(base.prazo)}` : ''}.`,
         autorNome: supervisorNome(), link: '/quests',
       })
@@ -392,7 +392,7 @@ function NovaQuest({ vendedores, quests, onFechar, onCriada }) {
     <div className="fixed inset-0 z-[2000] bg-black/40 flex items-start justify-center overflow-y-auto p-3">
       <div className="bg-white rounded-xl shadow-xl w-full max-w-xl p-4 space-y-3 my-6 text-slate-800">
         <div className="flex items-center justify-between">
-          <h3 className="text-lg font-bold">Nova quest</h3>
+          <h3 className="text-lg font-bold">Nova missão</h3>
           <button type="button" onClick={onFechar} className="text-slate-400 text-xl leading-none">×</button>
         </div>
 
@@ -455,7 +455,7 @@ function NovaQuest({ vendedores, quests, onFechar, onCriada }) {
             {doLote.length > 0 && (
               <div className="mt-2 border border-slate-200 rounded-lg">
                 <div className="flex items-center gap-2 px-2 py-1.5 border-b border-slate-100 text-xs text-slate-500">
-                  <span className="flex-1"><b className="text-slate-800">{marcados.length}</b> de {doLote.length} marcados — uma quest por trator</span>
+                  <span className="flex-1"><b className="text-slate-800">{marcados.length}</b> de {doLote.length} marcados — uma missão por trator</span>
                   <button type="button" onClick={() => setFora(new Set())} className="text-blue-700">marcar todos</button>
                   <button type="button" onClick={() => setFora(new Set(doLote.map((t) => t.Chassis)))} className="text-blue-700">desmarcar</button>
                 </div>
@@ -466,7 +466,7 @@ function NovaQuest({ vendedores, quests, onFechar, onCriada }) {
                       <span className="flex-1 min-w-0">
                         <b>{t.Cliente}</b> · {t.Modelo} …{String(t.Chassis).slice(-6)}
                         <span className="block text-xs text-slate-500"><CidadeTrator t={t} />{t.Entrega ? ` · entrega ${t.Entrega}` : ''}</span>
-                        {comQuest.has(t.Chassis) && <span className="block text-xs text-amber-700 font-semibold">já tem quest em andamento</span>}
+                        {comQuest.has(t.Chassis) && <span className="block text-xs text-amber-700 font-semibold">já tem missão em andamento</span>}
                       </span>
                     </label>
                   ))}
@@ -527,7 +527,7 @@ function NovaQuest({ vendedores, quests, onFechar, onCriada }) {
 
         <div className="flex justify-end gap-2 pt-1">
           <button type="button" onClick={onFechar} className="px-4 py-2 rounded-lg border border-slate-300 text-sm">Cancelar</button>
-          <button type="button" disabled={salvando} onClick={criar} className="px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-bold">{salvando ? 'Criando…' : modo === 'lote' ? `Criar ${marcados.length} quest${marcados.length === 1 ? '' : 's'} e enviar` : 'Criar e enviar ao vendedor'}</button>
+          <button type="button" disabled={salvando} onClick={criar} className="px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-bold">{salvando ? 'Criando…' : modo === 'lote' ? `Criar ${marcados.length} ${marcados.length === 1 ? 'missão' : 'missões'} e enviar` : 'Criar e enviar ao vendedor'}</button>
         </div>
       </div>
     </div>

@@ -4,6 +4,9 @@
 // sim/não. O supervisor cria (manual) ou aprova as sugeridas pelo portal
 // (automáticas). Tabelas: supabase-quests.sql; rede/fila: lib/questsLocal.js.
 
+import { mesmoDono } from './tratoresCliente'
+import { cidadeCanonica } from './cidadesCanon'
+
 export const ROTULO_REGRA = {
   revisao_chegando: 'Revisão chegando',
   aniversario_entrega: 'Aniversário de entrega',
@@ -105,4 +108,82 @@ export function telefoneDaQuest(descricao) {
   let d = m[1].replace(/\D/g, '')
   if (d.startsWith('55') && d.length >= 12) d = d.slice(2)
   return d.length === 10 || d.length === 11 ? d : null
+}
+
+// ─── Visita → quest ────────────────────────────────────────────────────────────
+// A visita não conclui a quest: ela só ABRE o formulário da quest já com o que o
+// vendedor escreveu na visita. Horímetro, fotos e perguntas continuam
+// obrigatórios (decisão do supervisor, 26/11/2026).
+
+const finalChassi = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(-6)
+
+/**
+ * Quests ABERTAS que a visita atende.
+ * - quest de cliente: mesma propriedade (id do servidor) → certa;
+ * - quest de trator: chassi de uma máquina marcada na visita → certa;
+ * - qualquer uma: o dono da quest (`cliente_nome`) é o mesmo nome do cliente
+ *   da visita (mesmoDono) e a cidade bate (quando as duas existem) → provável.
+ * @param visita { propriedadeId (do servidor, >0), nomes: string[], cidade, chassis: string[] }
+ * @returns [{ quest, certa: boolean, motivo }]  certas primeiro
+ */
+export function questsDaVisita(quests, visita = {}, idsNaFila = []) {
+  const fila = new Set((idsNaFila || []).map(Number))
+  const propId = Number(visita.propriedadeId) > 0 ? Number(visita.propriedadeId) : null
+  const finais = new Set((visita.chassis || []).map(finalChassi).filter((c) => c.length === 6))
+  const nomes = (visita.nomes || []).filter(Boolean)
+  const cidadeV = visita.cidade ? cidadeCanonica(visita.cidade).chave : ''
+  const out = []
+  for (const q of quests || []) {
+    if (q.status !== 'aberta' || fila.has(Number(q.id))) continue
+    if (propId && Number(q.propriedade_id) === propId) { out.push({ quest: q, certa: true, motivo: 'mesmo cliente' }); continue }
+    if (q.chassis && finais.has(finalChassi(q.chassis))) { out.push({ quest: q, certa: true, motivo: 'trator marcado na visita' }); continue }
+    if (q.cliente_nome && nomes.some((n) => mesmoDono(q.cliente_nome, n))) {
+      const cidadeQ = q.cidade ? cidadeCanonica(q.cidade).chave : ''
+      if (cidadeV && cidadeQ && cidadeV !== cidadeQ) continue
+      out.push({ quest: q, certa: false, motivo: `mesmo nome: ${q.cliente_nome}` })
+    }
+  }
+  return out.sort((a, b) => Number(b.certa) - Number(a.certa) || a.quest.id - b.quest.id)
+}
+
+/**
+ * Respostas de texto preenchidas com a visita: o resumo vai para "como foi a
+ * conversa / relato do dono" (ou o 1º texto livre) e os próximos passos para
+ * "próximo passo". Número, fotos e sim/não ficam para o vendedor. Não apaga o
+ * que já foi digitado.
+ */
+export function preencherComVisita(itens, visita, atuais = {}) {
+  const v = { ...atuais }
+  const textos = (itens || []).filter((i) => i.tipo === 'texto')
+  const resumo = String(visita?.resumo || '').trim()
+  const passos = String(visita?.proximos_passos || '').trim()
+  const livre = (i) => v[i.chave] == null || !String(v[i.chave]).trim()
+  const doPasso = textos.find((i) => /proximo|passo/i.test(i.chave))
+  if (passos && doPasso && livre(doPasso)) v[doPasso.chave] = passos
+  const doResumo = textos.find((i) => /relato_dono|conversa/i.test(i.chave)) || textos.find((i) => i !== doPasso && !/operador/i.test(i.chave))
+  if (resumo && doResumo && livre(doResumo)) v[doResumo.chave] = resumo
+  return v
+}
+
+/**
+ * Visitas já feitas que servem para a quest (do vendedor, dos últimos `dias`):
+ * mesma propriedade, ou dono com o mesmo nome. Mais recentes primeiro.
+ * @param visitas  [{ id, propriedade_id, data_visita, resumo, deleted_at }]
+ * @param props    Map/obj propriedade_id -> { id, nome, razao_social, nome_fantasia, cidade, donoNome, serverId }
+ */
+export function visitasDaQuest(quest, visitas, props, { dias = 60, hoje = new Date() } = {}) {
+  const limite = new Date(hoje.getTime() - dias * 86400000).toISOString()
+  const pegar = (id) => (props instanceof Map ? props.get(id) : props?.[id])
+  return (visitas || [])
+    .filter((x) => !x.deleted_at && String(x.data_visita || '') >= limite && String(x.resumo || '').trim())
+    .filter((x) => {
+      const p = pegar(x.propriedade_id)
+      if (!p) return false
+      return questsDaVisita([{ ...quest, status: 'aberta' }], {
+        propriedadeId: p.serverId ?? (p.id > 0 ? p.id : null),
+        nomes: [p.nome, p.razao_social, p.nome_fantasia, p.donoNome],
+        cidade: p.cidade,
+      }).length > 0
+    })
+    .sort((a, b) => String(b.data_visita).localeCompare(String(a.data_visita)))
 }
