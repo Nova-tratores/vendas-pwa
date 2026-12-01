@@ -4,9 +4,10 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { getAllRecords } from '../lib/db'
 import { contatoVigentePorPropriedade, alterarDataProximoContato } from '../lib/agenda'
+import { carregarContatosPropostas, alterarContatoProposta, TIPO_CONTATO, valorProposta } from '../lib/propostasAgenda'
 import PullToRefresh from '../components/PullToRefresh'
 import SemanaPortal from '../components/agenda/SemanaPortal'
-import { Calendar, Compass, MapPin } from 'lucide-react'
+import { Calendar, Compass, MapPin, FileText } from 'lucide-react'
 import { mensagemErroGPS } from '../lib/gps'
 
 // Fix do icone padrao do leaflet (Vite bundling quebra as URLs default)
@@ -105,10 +106,11 @@ export default function Agenda() {
   async function carregar() {
     setLoading(true)
     try {
-      const [visitas, propriedades, clientes] = await Promise.all([
+      const [visitas, propriedades, clientes, propostas] = await Promise.all([
         getAllRecords('visitas').then((vs) => vs.filter((v) => !v.deleted_at)),
         getAllRecords('propriedades'),
         getAllRecords('clientes'),
+        carregarContatosPropostas(),
       ])
 
       const propMap = Object.fromEntries(propriedades.map((p) => [p.id, p]))
@@ -128,6 +130,7 @@ export default function Agenda() {
         const diasAte = Math.round((data - hoje) / 86400000)
         const cliente = cliMap[prop.cliente_dono_id]
         lista.push({
+          key: `v-${propId}`,
           visita_id: v.id,
           visita: v,
           propriedade_id: propId,
@@ -143,6 +146,26 @@ export default function Agenda() {
           lng: prop.longitude != null ? Number(prop.longitude) : null,
           resumo_ultimo: v.resumo || '',
           proximos_passos: v.proximos_passos || '',
+        })
+      }
+
+      // Próximo contato marcado nas PROPOSTAS (Portal): visita/ligação a fazer
+      for (const p of propostas) {
+        const dia = String(p.proximo_contato).slice(0, 10)
+        const data = new Date(dia + 'T00:00:00')
+        const diasAte = Math.round((data - hoje) / 86400000)
+        lista.push({
+          key: `p-${p.id}`,
+          proposta: p,
+          propriedade_nome: p.Cliente || 'Cliente',
+          cidade: p.Cidade || '',
+          estado: '',
+          data: dia,
+          dataObj: data,
+          diasAte,
+          urgencia: classificarUrgencia(diasAte),
+          lat: null,
+          lng: null,
         })
       }
 
@@ -268,7 +291,9 @@ function ListaAgenda({ items, origem, onAlterado }) {
   return (
     <div className="space-y-2">
       {items.map((it, i) => (
-        <CardAgenda key={it.propriedade_id} item={it} index={i} origem={origem} onAlterado={onAlterado} />
+        it.proposta
+          ? <CardProposta key={it.key} item={it} index={i} onAlterado={onAlterado} />
+          : <CardAgenda key={it.key} item={it} index={i} origem={origem} onAlterado={onAlterado} />
       ))}
     </div>
   )
@@ -392,6 +417,66 @@ function CardAgenda({ item, index, origem, onAlterado }) {
         >
           <Compass size={12} /> Abrir rota no Maps
         </a>
+      )}
+    </div>
+  )
+}
+
+// Contato marcado numa PROPOSTA pelo Portal (visita/ligação/WhatsApp a fazer).
+function CardProposta({ item, index, onAlterado }) {
+  const p = item.proposta
+  const [editando, setEditando] = useState(false)
+  const [novaData, setNovaData] = useState(item.data)
+  const [salvando, setSalvando] = useState(false)
+
+  async function salvar(data) {
+    setSalvando(true)
+    try {
+      await alterarContatoProposta(p.id, data)
+      setEditando(false)
+      onAlterado?.()
+    } catch (err) {
+      alert('Erro ao alterar: ' + err.message)
+    }
+    setSalvando(false)
+  }
+
+  const corBorda = { atrasado: 'border-l-4 border-red-500', hoje: 'border-l-4 border-amber-500', futuro: '' }[item.urgencia]
+  const labelDias = item.diasAte < 0 ? `${Math.abs(item.diasAte)}d atrás` : item.diasAte === 0 ? 'hoje' : item.diasAte === 1 ? 'amanhã' : `em ${item.diasAte}d`
+  const dataStr = item.dataObj.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
+  const tipo = TIPO_CONTATO[p.proximo_contato_tipo] || 'Visita'
+  const maquina = `${p.Marca || ''} ${p.Modelo || ''}`.trim()
+  const valor = valorProposta(p.Valor_Total)
+
+  return (
+    <div className={`bg-white rounded-xl shadow p-3 animate-fade-in ${corBorda}`} style={{ animationDelay: `${index * 0.03}s` }}>
+      <div className="flex items-center justify-between mb-1 gap-2">
+        <p className="font-bold text-sm">{item.propriedade_nome}</p>
+        <span className={`text-xs px-2 py-0.5 rounded-full font-medium shrink-0 ${
+          item.urgencia === 'atrasado' ? 'bg-red-100 text-red-700'
+          : item.urgencia === 'hoje' ? 'bg-amber-100 text-amber-700'
+          : 'bg-blue-100 text-blue-700'
+        }`}>{labelDias}</span>
+      </div>
+      <p className="text-xs mb-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-medium">
+        <FileText size={12} /> {tipo} · Proposta nº {p.id}
+      </p>
+      <p className="text-xs text-slate-500 mb-1">
+        {dataStr}{item.cidade && ` · ${item.cidade}`}{maquina && ` · ${maquina}`}{valor > 0 && ` · R$ ${valor.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}`}
+        {!editando && (
+          <button type="button" onClick={() => { setNovaData(item.data); setEditando(true) }} className="ml-2 text-blue-700 font-medium inline-flex items-center gap-1">
+            <Calendar size={12} /> alterar data
+          </button>
+        )}
+      </p>
+      {p.proximo_contato_obs && <p className="text-xs text-slate-700 mt-1">Recado: {p.proximo_contato_obs}</p>}
+      {editando && (
+        <div className="flex flex-wrap items-center gap-1.5 my-2">
+          <input type="date" value={novaData} onChange={(e) => setNovaData(e.target.value)} className="border border-slate-300 rounded-lg px-2 py-1.5 text-sm" />
+          <button type="button" disabled={salvando || !novaData} onClick={() => salvar(novaData)} className="px-3 py-1.5 rounded-lg bg-blue-700 text-white text-xs font-medium disabled:opacity-50">Salvar</button>
+          <button type="button" disabled={salvando} onClick={() => { if (confirm('Contato feito? Tira da agenda.')) salvar('') }} className="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-medium disabled:opacity-50">Feito</button>
+          <button type="button" disabled={salvando} onClick={() => setEditando(false)} className="px-2 py-1.5 text-slate-500 text-xs">Cancelar</button>
+        </div>
       )}
     </div>
   )

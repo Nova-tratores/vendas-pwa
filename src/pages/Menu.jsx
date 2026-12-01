@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  Bell, Calculator, Calendar, Car, ChevronRight, CircleHelp, ClipboardCheck, Compass, DoorOpen, Handshake,
+  Bell, Calculator, Calendar, Car, ChevronRight, FileText, CircleHelp, ClipboardCheck, Compass, DoorOpen, Handshake,
   Lightbulb, MapPin, Map as IconeMapa, Package, PiggyBank, Plus, RefreshCw, Repeat, Settings, Sprout, Tractor, Trophy, User, UserCircle, Users, Wallet,
 } from 'lucide-react'
 import { carregarContatos } from '../lib/contatosVendedor'
@@ -32,6 +32,7 @@ const MODULOS = [
     itens: [
       { to: '/clientes', rotulo: 'Clientes', icone: User },
       { to: '/negocios', rotulo: 'Negócios', icone: Wallet },
+      { to: '/pedidos-proposta', rotulo: 'Pedir proposta', icone: FileText },
       { to: '/catalogo', rotulo: 'Catálogo', icone: Package },
       { to: '/consorcio', rotulo: 'Consórcio', icone: PiggyBank },
       { to: '/inteligencia/calculadora', rotulo: 'Calculadora', icone: Calculator },

@@ -17,6 +17,7 @@ import CatalogoDetalhe from './pages/CatalogoDetalhe'
 import CatalogoComparativo from './pages/CatalogoComparativo'
 import Showroom from './pages/Showroom'
 import Agenda from './pages/Agenda'
+import PedidosProposta from './pages/PedidosProposta'
 import MapaClientes from './pages/MapaClientes'
 import MinhaRota from './pages/MinhaRota'
 import PerfilTeste from './pages/PerfilTeste'
@@ -166,6 +167,7 @@ export default function App() {
         <Route path="catalogo/:id" element={<CatalogoDetalhe />} />
         <Route path="comparativo" element={<CatalogoComparativo />} />
         <Route path="agenda" element={<Agenda />} />
+        <Route path="pedidos-proposta" element={<PedidosProposta />} />
         <Route path="mapa" element={<MapaClientes />} />
         <Route path="rota" element={<MinhaRota />} />
         <Route path="perfil-teste" element={<PerfilTeste />} />

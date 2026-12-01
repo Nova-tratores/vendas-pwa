@@ -3,6 +3,7 @@
 
 import { getAllRecords } from './db'
 import { contatoVigentePorPropriedade } from './agenda'
+import { carregarContatosPropostas, TIPO_CONTATO } from './propostasAgenda'
 import { isPerdido, isGanho, statusLabel } from './funil'
 import { incompletasDoDia, horaDoAvisoDoDia, faltouNaUltima } from './completudeVisita'
 
@@ -57,6 +58,26 @@ export async function construirAlertas() {
         link: v.propriedade_id ? `/historico-visitas/${v.propriedade_id}` : undefined,
       })
     }
+  }
+
+  // 1b) Próximo contato marcado numa PROPOSTA pelo Portal (atrasado/hoje)
+  const propostas = await carregarContatosPropostas().catch(() => [])
+  for (const p of propostas) {
+    const dia = String(p.proximo_contato || '').slice(0, 10)
+    if (!dia || dia > hojeStr) continue
+    const atrasado = dia < hojeStr
+    const tipo = TIPO_CONTATO[p.proximo_contato_tipo] || 'Visita'
+    alertas.push({
+      tipo: 'contato',
+      urgencia: atrasado ? 'alta' : 'media',
+      icon: 'Calendar',
+      titulo: `${tipo} da proposta ${atrasado ? 'atrasada' : 'hoje'}`,
+      detalhe: `${p.Cliente || 'Cliente'} — ${new Date(dia + 'T00:00:00').toLocaleDateString('pt-BR')} · Proposta nº ${p.id}`
+        + (p.Modelo ? ` · ${p.Marca || ''} ${p.Modelo}`.replace('  ', ' ') : '')
+        + (p.proximo_contato_obs ? ` · Recado: ${p.proximo_contato_obs}` : ''),
+      data: dia,
+      link: '/agenda',
+    })
   }
 
   // 2) Negócio em andamento parado há muitos dias
