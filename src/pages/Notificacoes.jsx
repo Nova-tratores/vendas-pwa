@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { CircleCheck } from 'lucide-react'
+import { CircleCheck, TriangleAlert } from 'lucide-react'
 import { construirAlertas, getMensagens, marcarLido } from '../lib/notificacoes'
+import { buscarOpasCompartilhados, rotuloSetor } from '../lib/opas'
 import Icone from '../components/Icone'
 import AvisosCelular from '../components/AvisosCelular'
 
@@ -16,14 +17,16 @@ export default function Notificacoes() {
   const vendedor = JSON.parse(localStorage.getItem('vendedor') || '{}')
   const [alertas, setAlertas] = useState([])
   const [mensagens, setMensagens] = useState([])
+  const [opas, setOpas] = useState([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     let alive = true
-    Promise.all([construirAlertas(), getMensagens(vendedor.id)]).then(([a, m]) => {
+    Promise.all([construirAlertas(), getMensagens(vendedor.id), buscarOpasCompartilhados()]).then(([a, m, o]) => {
       if (!alive) return
       setAlertas(a)
       setMensagens(m)
+      setOpas(o)
       setLoading(false)
       marcarLido() // abriu a tela: zera o badge de mensagens
     })
@@ -41,6 +44,41 @@ export default function Notificacoes() {
         <p className="text-sm text-slate-500 text-center py-8">Carregando...</p>
       ) : (
         <>
+          {/* Opa do Portal que o líder do setor compartilhou com você */}
+          {opas.length > 0 && (
+            <>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-red-600 mb-2">Opa</h3>
+              <div className="space-y-2 mb-6">
+                {opas.map((o) => {
+                  const fotos = (o.portal_opas_anexos || []).filter((a) => a.momento !== 'solucao' && !(a.tipo || '').startsWith('video'))
+                  return (
+                    <div key={o.id} className="bg-white rounded-xl shadow p-3 border-l-4 border-l-red-500">
+                      <div className="flex items-start gap-2">
+                        <span className="text-red-600 mt-0.5"><TriangleAlert size={18} aria-hidden="true" /></span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-bold">{o.titulo}</p>
+                          {o.descricao && <p className="text-sm text-slate-700 whitespace-pre-line">{o.descricao}</p>}
+                          {fotos.length > 0 && (
+                            <div className="flex gap-2 mt-2 overflow-x-auto">
+                              {fotos.map((a) => (
+                                <a key={a.id} href={a.url} target="_blank" rel="noopener noreferrer" className="shrink-0">
+                                  <img src={a.url} alt="" loading="lazy" className="w-16 h-16 rounded-lg object-cover" />
+                                </a>
+                              ))}
+                            </div>
+                          )}
+                          <p className="text-xs text-slate-400 mt-1">
+                            {rotuloSetor(o.setor)}{o.compartilhado_por_nome ? ` · compartilhado por ${o.compartilhado_por_nome}` : ''} · {new Date(o.created_at).toLocaleDateString('pt-BR')}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </>
+          )}
+
           {/* Mensagens do supervisor */}
           <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Mensagens</h3>
           {mensagens.length === 0 ? (

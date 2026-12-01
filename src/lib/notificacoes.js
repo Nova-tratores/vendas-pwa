@@ -6,6 +6,7 @@ import { contatoVigentePorPropriedade } from './agenda'
 import { carregarContatosPropostas, TIPO_CONTATO } from './propostasAgenda'
 import { isPerdido, isGanho, statusLabel } from './funil'
 import { incompletasDoDia, horaDoAvisoDoDia, faltouNaUltima } from './completudeVisita'
+import { buscarOpasCompartilhados } from './opas'
 
 const LAST_SEEN_KEY = 'notif_last_seen'
 const DIAS_NEGOCIO_PARADO = 7
@@ -145,10 +146,11 @@ export function contarMensagensNaoLidas(mensagens) {
 
 /** Contagem pro badge do menu: alertas + mensagens não lidas. */
 export async function contarNotificacoes(vendedorId) {
-  const [alertas, mensagens] = await Promise.all([
+  const [alertas, mensagens, opas] = await Promise.all([
     construirAlertas().catch(() => []),
     getMensagens(vendedorId),
+    buscarOpasCompartilhados(),   // Opa do Portal compartilhado comigo (aberto) também conta
   ])
   const naoLidas = contarMensagensNaoLidas(mensagens)
-  return { alertas: alertas.length, naoLidas, total: alertas.length + naoLidas }
+  return { alertas: alertas.length, naoLidas, opas: opas.length, total: alertas.length + naoLidas + opas.length }
 }
