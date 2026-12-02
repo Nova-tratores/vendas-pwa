@@ -1,16 +1,16 @@
 // =============================================================================
 // Aba "Simulador" do /consorcio — a planilha da administradora (oenes.xlsx)
-// dentro do app (José, 02/12/2026). O vendedor digita cliente, crédito, grupo e
-// lance; no fim gera o PDF e manda pelo "Compartilhar" do celular, que anexa o
+// dentro do app (José, 02/12/2026). O vendedor escolhe o trator (crédito vem da
+// tabela da administradora), o grupo e o lance; no fim gera o PDF e manda pelo "Compartilhar" do celular, que anexa o
 // arquivo de verdade no WhatsApp (o wa.me só leva texto).
 // Contas: lib/simuladorConsorcio.js · PDF: lib/simuladorPdf.js
 // =============================================================================
 import { Suspense, lazy, useMemo, useState } from 'react'
 import { Download, FileText, Gavel, Loader2, Share2, Tractor, Users } from 'lucide-react'
-import { EMBUTIDO_MAX, GRUPOS, PRAZO, creditoServe, simularConsorcio } from '../../lib/simuladorConsorcio'
+import { EMBUTIDO_MAX, GRUPOS, PRAZO, TRATORES, creditoServe, simularConsorcio } from '../../lib/simuladorConsorcio'
 import { gerarPdfSimulacao } from '../../lib/simuladorPdf'
 import { Cartao, Conta, brl, num } from '../iv/ferramentas/kit'
-import { CampoNumero, Regua } from '../iv/ferramentas/campos'
+import { Regua } from '../iv/ferramentas/campos'
 
 // o visualizador traz o PDF.js (pesado): só carrega quando abrir
 const PdfViewerModal = lazy(() => import('../PdfViewerModal'))
@@ -34,8 +34,14 @@ function baixar(arquivo) {
 
 export default function SimuladorPlanilha({ vendedor }) {
   const [cliente, setCliente] = useState('')
-  const [credito, setCredito] = useState(200000)
-  const [grupoNum, setGrupoNum] = useState(GRUPOS[0].numero)
+  const [codigo, setCodigo] = useState(TRATORES[0].codigo)
+  const trator = TRATORES.find((t) => t.codigo === codigo)
+  const [grupoNum, setGrupoNum] = useState(trator.grupos[0])
+  const escolherTrator = (t) => {
+    setCodigo(t.codigo)
+    if (!t.grupos.includes(grupoNum)) setGrupoNum(t.grupos[0])
+  }
+  const credito = trator.credito
   const [embutido, setEmbutido] = useState(0)
   const [proprio, setProprio] = useState(0)
   const [gerando, setGerando] = useState(false)
@@ -52,7 +58,7 @@ export default function SimuladorPlanilha({ vendedor }) {
     if (!serve) { setAviso(`O grupo ${grupo.numero} só aceita crédito ${faixa(grupo)}.`); return }
     setGerando(true)
     try {
-      const arquivo = await gerarPdfSimulacao({ cliente: cliente.trim(), grupo, r, vendedor })
+      const arquivo = await gerarPdfSimulacao({ cliente: cliente.trim(), grupo, r, vendedor, modelo: trator })
       if (modo === 'ver') { setPrevia(URL.createObjectURL(arquivo)); return }
       if (modo === 'baixar') { baixar(arquivo); return }
       const texto = `${cliente.trim() ? `Olá, ${primeiroNome(cliente)}! ` : ''}Segue a simulação do Consórcio Nacional Mahindra (grupo ${grupo.numero}).${vendedor?.nome ? `\n${vendedor.nome} · Nova Tratores` : ''}`
@@ -75,32 +81,52 @@ export default function SimuladorPlanilha({ vendedor }) {
 
   return (
     <div className="grid gap-3">
-      <Cartao titulo="Cliente e crédito" icone={Tractor}>
+      <Cartao titulo="Cliente" icone={Users}>
         <label className="block text-[12.5px] font-semibold text-slate-600 mb-1">Nome do cliente (sai no PDF)</label>
         <input value={cliente} onChange={(e) => setCliente(e.target.value)} placeholder="Nome do produtor"
-          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-[14px] mb-3 focus:outline-none focus:ring-2 focus:ring-red-500/40" />
-        <CampoNumero rotulo="Crédito (valor do bem)" prefixo="R$" valor={credito} onMuda={setCredito}
-          dica={`Com a taxa de 16%, a carta fica em ${brl(r.comTaxa)}.`} />
+          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-[14px] focus:outline-none focus:ring-2 focus:ring-red-500/40" />
       </Cartao>
 
-      <Cartao titulo="Grupo" icone={Users}>
+      <Cartao titulo="Trator" icone={Tractor}>
         <div className="grid gap-2">
-          {GRUPOS.map((g) => {
-            const ok = creditoServe(g, credito)
-            const ativo = g.numero === grupoNum
+          {TRATORES.map((t) => {
+            const ativo = t.codigo === codigo
             return (
-              <button key={g.numero} type="button" onClick={() => setGrupoNum(g.numero)}
-                className={`text-left rounded-xl border px-3 py-2.5 transition ${ativo ? 'border-red-600 bg-red-50 ring-1 ring-red-600' : 'border-slate-200 bg-white'} ${ok ? '' : 'opacity-55'}`}>
+              <button key={t.codigo} type="button" onClick={() => escolherTrator(t)}
+                className={`text-left rounded-xl border px-3 py-2.5 transition ${ativo ? 'border-red-600 bg-red-50 ring-1 ring-red-600' : 'border-slate-200 bg-white'}`}>
                 <span className="flex items-baseline justify-between gap-2">
-                  <span className="font-black text-[15px] text-slate-900">Grupo {g.numero}</span>
-                  <span className={`text-[11.5px] font-semibold ${ok ? 'text-slate-500' : 'text-red-700'}`}>{ok ? faixa(g) : `não serve: ${faixa(g)}`}</span>
+                  <span className="font-bold text-[14px] text-slate-900 leading-snug">{t.nome.replace(/^Mahindra /, '')}</span>
+                  <span className="font-black text-[14px] text-slate-900 tabular-nums shrink-0">{brl(t.credito)}</span>
                 </span>
-                <span className="block text-[12px] text-slate-600 leading-snug mt-0.5">{g.regras.join(' · ')}</span>
+                <span className="block text-[11.5px] text-slate-500 mt-0.5">{t.codigo} · grupo {t.grupos.join(' ou ')}</span>
               </button>
             )
           })}
         </div>
       </Cartao>
+
+      {trator.grupos.length > 1 && (
+        <Cartao titulo="Grupo" icone={Users}>
+          <p className="text-[12.5px] text-slate-500 mb-2">Este trator está em {trator.grupos.length} grupos. Escolha um:</p>
+          <div className="grid gap-2">
+            {GRUPOS.filter((g) => trator.grupos.includes(g.numero)).map((g) => {
+              const ativo = g.numero === grupoNum
+              return (
+                <button key={g.numero} type="button" onClick={() => setGrupoNum(g.numero)}
+                  className={`text-left rounded-xl border px-3 py-2.5 transition ${ativo ? 'border-red-600 bg-red-50 ring-1 ring-red-600' : 'border-slate-200 bg-white'}`}>
+                  <span className="font-black text-[15px] text-slate-900">Grupo {g.numero}</span>
+                  <span className="block text-[12px] text-slate-600 leading-snug mt-0.5">{g.regras.join(' · ')}</span>
+                </button>
+              )
+            })}
+          </div>
+        </Cartao>
+      )}
+      {trator.grupos.length === 1 && (
+        <p className="text-[12.5px] text-slate-600 bg-white border border-slate-200 rounded-xl px-3 py-2">
+          <b>Grupo {grupo.numero}:</b> {grupo.regras.join(' · ')}
+        </p>
+      )}
 
       <Cartao titulo="Lance" icone={Gavel}>
         <div className="grid gap-4">

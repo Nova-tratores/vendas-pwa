@@ -39,7 +39,7 @@ export function nomeArquivo(cliente, grupo) {
 }
 
 /** Devolve um File (application/pdf) pronto para compartilhar. */
-export async function gerarPdfSimulacao({ cliente, grupo, r, vendedor, hoje = new Date() }) {
+export async function gerarPdfSimulacao({ cliente, grupo, r, vendedor, modelo, hoje = new Date() }) {
   const { jsPDF } = await import('jspdf')
   const [logo, trator] = await Promise.all([
     imagem('/consorcio/logo-consorcio-mahindra.png'),
@@ -66,13 +66,14 @@ export async function gerarPdfSimulacao({ cliente, grupo, r, vendedor, hoje = ne
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(...CINZA)
     doc.text(rot.toUpperCase(), L, y)
     doc.setFont('helvetica', 'bold'); doc.setFontSize(grande ? 15 : 12); doc.setTextColor(...ESCURO)
-    doc.text(doc.splitTextToSize(limpa(val), 100)[0], L, y + (grande ? 6.5 : 5.5))
-    y += grande ? 13 : 12
+    const linhas = doc.splitTextToSize(limpa(val), 98)
+    doc.text(linhas, L, y + (grande ? 6.5 : 5.5))
+    y += (grande ? 13 : 12) + (linhas.length - 1) * 5
   }
   dado('Cliente', cliente || '-')
+  if (modelo) dado('Trator', `${modelo.nome} (${modelo.codigo})`)
   dado('Crédito', reais(r.bem), true)
-  dado('Grupo', grupo.numero)
-  dado('Prazo inicial', `${PRAZO} meses`)
+  dado('Grupo · prazo inicial', `${grupo.numero} · ${PRAZO} meses`)
   if (trator) doc.addImage(trator, 'PNG', R - 76, topoDados - 4, 76, 55, 'trator', 'FAST')
 
   // ── parcela em destaque ───────────────────────────────────────────────────
