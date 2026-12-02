@@ -10,6 +10,9 @@
 //   Clientes  — cotas somadas por consorciado
 //   Grupos    — andamento do grupo, lance que costuma ganhar e lances que já ganharam
 //   Simular   — carta, parcela e lance (30%, 40% ou livre) para mandar ao produtor
+//   Simulador — a planilha da administradora (grupos 6008/6009/6005, lance
+//               embutido + recurso próprio) que vira PDF e vai pelo WhatsApp
+//               (components/consorcio/SimuladorPlanilha.jsx, 02/12/2026)
 //   Como funciona — as regras do site (/credito) em linguagem de balcão
 // As contas ficam em lib/consorcio.js.
 // =============================================================================
@@ -26,6 +29,7 @@ import {
 } from '../lib/consorcio'
 import { Barra, Cartao, Chip, Chips, ComoLer, Conta, EstilosIVF, Folha, Selo, brl, num, reais, textoNorm } from '../components/iv/ferramentas/kit'
 import { Regua, Segmentos } from '../components/iv/ferramentas/campos'
+import SimuladorPlanilha from '../components/consorcio/SimuladorPlanilha'
 
 const CHAVE_PLANILHA = 'consorcio-planilha'
 const CHAVE_ESCOPO = 'consorcio-escopo'
@@ -45,7 +49,7 @@ const TIPOS = {
 }
 const PRIORIDADE = { 1: 'Hoje', 2: 'Esta semana', 3: 'Quando passar perto' }
 const ABAS = [
-  ['radar', 'Radar'], ['cotas', 'Cotas'], ['clientes', 'Clientes'], ['grupos', 'Grupos'], ['simular', 'Simular'], ['regras', 'Como funciona'],
+  ['radar', 'Radar'], ['cotas', 'Cotas'], ['clientes', 'Clientes'], ['grupos', 'Grupos'], ['simular', 'Simular'], ['simulador', 'Simulador'], ['regras', 'Como funciona'],
 ]
 
 const lerJson = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null') } catch { return null } }
@@ -127,8 +131,8 @@ export default function Consorcio() {
             Não consegui buscar a planilha no Portal ({erro}).{origem ? ' Mostrando a última que este aparelho guardou.' : ''}
           </div>
         )}
-        {!origem && carregando && <p className="py-16 text-center text-sm text-slate-400">Buscando as cotas no Portal…</p>}
-        {!origem && !carregando && !erro && (
+        {!origem && carregando && aba !== 'simulador' && aba !== 'regras' && <p className="py-16 text-center text-sm text-slate-400">Buscando as cotas no Portal…</p>}
+        {!origem && !carregando && !erro && aba !== 'simulador' && aba !== 'regras' && (
           <div className="py-12 text-center text-[13.5px] text-slate-500">
             Ainda não tem planilha de cotas no Portal.<br />Toque em <b>Atualizar planilha</b> lá em cima e escolha o CSV da administradora.
           </div>
@@ -145,6 +149,7 @@ export default function Consorcio() {
         {aba === 'grupos' && <Grupos cotas={cotas} todas={todas} abrir={setAberta} />}
         {aba === 'simular' && <Simulador todas={todas} vendedor={vendedor} modeloInicial={sp.get('modelo')} />}
         </>}
+        {aba === 'simulador' && <SimuladorPlanilha vendedor={vendedor} />}
         {aba === 'regras' && <Regras />}
       </div>
       {aberta && (

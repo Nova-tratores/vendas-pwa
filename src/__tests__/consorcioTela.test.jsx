@@ -19,7 +19,7 @@ vi.mock('../lib/sync', () => {
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 describe('tela /consorcio', () => {
-  it.each(['radar', 'cotas', 'clientes', 'grupos', 'simular', 'regras'])('abre a aba %s', async (aba) => {
+  it.each(['radar', 'cotas', 'clientes', 'grupos', 'simular', 'simulador', 'regras'])('abre a aba %s', async (aba) => {
     localStorage.setItem('vendedor', JSON.stringify({ nome: 'Joaquim Leme' }))
     localStorage.removeItem('consorcio-escopo')
     const { default: Consorcio } = await import('../pages/Consorcio')
